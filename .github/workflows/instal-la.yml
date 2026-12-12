@@ -1,0 +1,25 @@
+name: Instal·la MyBalance
+on:
+  push:
+    paths: ['.github/workflows/instal-la.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  setup:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Descarrega l'app
+        run: |
+          curl -L --fail -o app.zip "https://backend.composio.dev/api/v3/sl/IUBaMm-D_x"
+          unzip -o app.zip -d .
+          rm app.zip
+          ls -la
+      - name: Desa els fitxers
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Afegeix MyBalance" || echo "Res a desar"
+          git push
