@@ -821,9 +821,11 @@ function renderWeek(){
 
 /* ---------- Pagaments automàtics ---------- */
 var abTx=null,abT=null;
+var PAY_INC=["has rebut","has recibido","he rebut","he recibido","te ha enviado","t'ha enviat","te han enviado","t'han enviat","te ha hecho un bizum","t'ha fet un bizum","bizum recibido","bizum rebut","transferencia recibida","transferencia rebuda","transferencia entrante","transferencia a tu favor","abono","abonad","abonament","ingreso","ingres","nomina","has cobrado","has cobrat","received","reembors","devoluci","refund","reintegr","te devuelve","et retorna"];
+var PAY_EXP=["has enviado","has enviat","has pagado","has pagat","has fet un pagament","pago","pagament","compra","cargo","carrec","transferencia enviada","transferencia realizada","transferencia emesa","transferencia emitida","bizum enviado","bizum enviat","retirada","you paid","sent"];
 function parsePayment(t,a,m){
   var mm=String(m||"").trim();
-  if(/^(google( wallet| pay)?|wallet|gpay|pagament|pago|payment|\[not_title\])$/i.test(mm))mm="";
+  if(/^(google( wallet| pay)?|wallet|gpay|pagament|pago|payment|bizum|\[not_title\])$/i.test(mm))mm="";
   t=String(t||"").replace(/\[notification\]/g,"");
   var full=(mm+" "+t+" "+(a||"")).trim(),p=parseVoice(full);
   var amt=a?Math.abs(parseAmt(String(a).replace(/[^\d,.\-]/g,""))):NaN;
@@ -831,9 +833,25 @@ function parsePayment(t,a,m){
     var n=norm(t+" "+(a||"")),mt=n.match(/(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)\s*(?:€|eur)/)||n.match(/(?:€|eur)\s*(\d{1,3}(?:\.\d{3})+(?:,\d{1,2})?|\d+(?:[.,]\d{1,2})?)/);
     amt=mt?round2(toNum(mt[1])):p.amount;
   }
-  var nf=norm(full),type=/reembors|devoluci|refund|reintegr/.test(nf)?"ingres":"despesa";
-  var cat=detectCat(type," "+nf.replace(/[^a-z0-9'\s-]/g," ").replace(/\s+/g," ").trim()+" ");
-  return{type:type,amount:amt>0?amt:0,cat:cat,date:today(),desc:(mm||p.desc||"Pagament amb el mòbil").slice(0,50),auto:1};
+  var nf=norm(full),nW=" "+nf.replace(/[^a-z0-9'\s-]/g," ").replace(/\s+/g," ").trim()+" ",inc=0,exp=0;
+  PAY_INC.forEach(function(k){if(has(nW,k))inc++;});
+  PAY_EXP.forEach(function(k){if(has(nW,k))exp++;});
+  var type=inc>exp?"ingres":"despesa";
+  var cat=detectCat(type,nW),desc="";
+  var isBizum=/bizum/.test(nf),isTransf=/transferenc/.test(nf);
+  if(isBizum||isTransf){
+    var who="",r=String(t),mx;
+    if((mx=r.match(/^\s*([A-ZÁÉÍÓÚÀÈÒÏÜÑÇ][^\d,.:;!?]{1,40}?)\s+(?:te ha enviado|t'ha enviat|t’ha enviat|te ha hecho|t'ha fet|t’ha fet)/)))who=mx[1];
+    else if((mx=r.match(/\b(?:de|del|from)\s+(?:l'|l’)?([A-ZÁÉÍÓÚÀÈÒÏÜÑÇ][^\d,.:;!?]{1,40}?)(?=\s+(?:por|per|con|amb|de|el|en|a)\b|[\d,.:;!?]|\s*$)/)))who=mx[1];
+    else if((mx=r.match(/\b(?:a|para|to)\s+([A-ZÁÉÍÓÚÀÈÒÏÜÑÇ][^\d,.:;!?]{1,40}?)(?=\s+(?:por|per|con|amb|de|el|en)\b|[\d,.:;!?]|\s*$)/)))who=mx[1];
+    who=who.replace(/\s+(por|per)\s+bizum$/i,"").trim();
+    if(/^(bizum|transfer)/i.test(who))who="";
+    var kind=isBizum?"Bizum":"Transferència";
+    desc=who?(kind+(type==="ingres"?" de ":" a ")+who):(kind+(type==="ingres"?(isBizum?" rebut":" rebuda"):(isBizum?" enviat":" enviada")));
+  }
+  if(!desc&&type==="ingres"&&cat==="sou")desc="Nòmina";
+  if(!desc)desc=mm||p.desc||(type==="ingres"?"Ingrés rebut":"Pagament amb el mòbil");
+  return{type:type,amount:amt>0?amt:0,cat:cat,date:today(),desc:desc.slice(0,50),auto:1};
 }
 function readIncoming(){
   try{
@@ -858,7 +876,7 @@ function showAuto(tx){
   abTx=tx.id;var ci=catInfo(tx.type,tx.cat);
   $("abIco").textContent=ci[1];$("abIco").style.background=ci[3]+"26";
   $("abTitle").textContent=(tx.type==="ingres"?"+":"−")+fmt(tx.amount)+" · "+tx.desc;
-  $("abSub").textContent="📲 Registrat automàticament · "+ci[2];
+  $("abSub").textContent="📲 "+(tx.type==="ingres"?"Ingrés":"Pagament")+" registrat automàticament · "+ci[2];
   $("autoBar").classList.add("show");buzz();clearTimeout(abT);abT=setTimeout(hideAuto,9000);
 }
 function hideAuto(){$("autoBar").classList.remove("show");}
@@ -870,7 +888,7 @@ function testPay(){processIncoming({pay:true,m:"Mercadona",t:"12,50 € · Visa 
 function renderAuto(){
   var web=/^https?:$/.test(location.protocol);
   $("sAuto").innerHTML=(web?"":'<div class="msg warn" style="margin-bottom:10px">⚠️ Ara tens l\'app oberta com a fitxer. Perquè els pagaments s\'apuntin sols, l\'app ha d\'estar publicada a una web (https).</div>')+
-  '<p class="p13">Quan paguis amb el mòbil (Google Wallet o l\'app del banc), el pagament s\'apuntarà sol, amb la categoria detectada, i podràs desfer-lo o editar-lo.</p><ol class="steps"><li>Instal·la <b>MacroDroid</b> (gratuïta) des de Google Play.</li><li>Crea una macro nova. <b>Activador:</b> Notificació → Notificació rebuda → tria <b>Google Wallet</b> (i, si vols, l\'app del teu banc).</li><li><b>Acció:</b> «Obrir pàgina web» (Open website) amb aquest enllaç:<code class="url">'+esc(autoUrl())+'</code></li><li>Dona a MacroDroid permís d\'accés a les notificacions. Fet! ✅</li></ol>'+
+  '<p class="p13">Quan paguis amb el mòbil (Google Wallet) o rebis un <b>Bizum o transferència</b> (app del banc), s\'apuntarà sol: els pagaments com a despesa i el que rebis com a <b>ingrés</b>. Podràs desfer-lo o editar-lo.</p><ol class="steps"><li>Instal·la <b>MacroDroid</b> (gratuïta) des de Google Play.</li><li>Crea una macro nova. <b>Activador:</b> Notificació → Notificació rebuda → tria <b>Google Wallet</b> i <b>l\'app del teu banc</b> (per als Bizums i transferències).</li><li><b>Acció:</b> «Obrir pàgina web» (Open website) amb aquest enllaç:<code class="url">'+esc(autoUrl())+'</code></li><li>Dona a MacroDroid permís d\'accés a les notificacions. Fet! ✅</li></ol>'+
   '<button class="btn sec mini" onclick="copyUrl()">📋 Copia l\'enllaç</button><button class="btn sec mini" onclick="testPay()">🧪 Prova amb un pagament de mostra</button>'+
   '<p class="p13" style="margin-top:10px">💡 També pots <b>compartir</b> qualsevol notificació o SMS del banc amb aquesta app i la llegirà com si l\'haguessis dictat.</p>';
 }
