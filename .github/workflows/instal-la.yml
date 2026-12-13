@@ -10,9 +10,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Descarrega l'app
+      - name: Descarrega l'app (v4 - assistent de veu i nou disseny)
         run: |
-          curl -L --fail -o app.zip "https://backend.composio.dev/api/v3/sl/k6dz0AC-h8"
+          curl -L --fail -o app.zip "https://backend.composio.dev/api/v3/sl/ush7AajcrX"
           unzip -o app.zip -d .
           rm app.zip
           ls -la
@@ -21,5 +21,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -A
-          git commit -m "Actualitza MyBalance: Bizums i transferències com a ingrés" || echo "Res a desar"
+          git commit -m "MyBalance v4: assistent de veu, nou disseny, Bizums com a ingrés" || echo "Res a desar"
           git push
